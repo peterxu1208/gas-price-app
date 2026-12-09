@@ -13,6 +13,9 @@
 <body>
 <div id="map"></div>
 <div id="edgeIndicators"></div>
+<!-- Toast messages (errors, empty results, tile fallback). Always in the DOM so
+     screen readers announce what app.js toast() adds to it. -->
+<div class="toast-region" id="toastRegion" aria-live="polite"></div>
 <button class="locate-btn" id="locateBtn" title="Stations near me" aria-label="Find stations near my current location">
   <svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M12 2L4.5 20l7.5-4.2L19.5 20z"/></svg>
 </button>
@@ -39,7 +42,7 @@
     <button type="submit">Unlock</button>
   </form>
   <form class="chat-form" id="chatForm" autocomplete="off">
-    <input id="chatInput" type="text" maxlength="500" placeholder="Ask about gas prices…" aria-label="Ask the map" enterkeyhint="send">
+    <textarea id="chatInput" rows="1" maxlength="500" placeholder="Ask about gas prices…" aria-label="Ask the map" enterkeyhint="send"></textarea>
     <button type="submit" id="chatSend" aria-label="Send">
       <svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M3.4 20.4 21 12 3.4 3.6 3.4 10l12.6 2-12.6 2z"/></svg>
     </button>

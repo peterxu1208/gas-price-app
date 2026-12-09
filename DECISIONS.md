@@ -258,6 +258,13 @@ Google Maps. Built for personal use and a classroom demo, not mass use.
   the reply, header or input expands it. On phones the input is blurred after
   sending (closes the keyboard) and not refocused, or it would un-peek immediately.
   The "near me" button is hidden while the phone sheet is open (it's underneath).
+- **Self-calls use the public production domain** (`VERCEL_PROJECT_PRODUCTION_URL`,
+  falling back to the request host). Vercel's Standard Deployment Protection guards
+  every *generated* deployment URL (what "Redeploy → Visit" opens). On such a URL the
+  user's browser is signed in, but the function's server-side calls to
+  `/api/geocode`/`/api/stations` got Vercel's HTML login page → the chat failed with
+  "Unexpected token '<'" (seen 2026-12-08). `readJson()` now names the call that
+  returned a web page instead of JSON.
 - **Instructions:** the system prompt in `api/chat.js` forbids stating any price not
   in tool results / map context, and lists the brand keys and grade enums.
 
@@ -343,8 +350,12 @@ Add a check for each new layout bug so it can't come back.
 4. **Leftovers:** `FuelServices.getHomeStations()` and `FuelData.getStationData()`
    are unused. `--mobil` in `styles.css` is blue (used for the searched-place
    teardrop pin), while the registry's Exxon/Mobil accent is red.
-5. **The search error hint** about `file://` only appears for network failures
-   (`TypeError`); a static server's 404 shows "Search failed: geocode http 404".
+5. **Messages are toasts** (`toast()` near the top of `app.js`, styled in
+   `styles.css` and specified in `DESIGN.md`): one at a time, 6s auto-dismiss that
+   pauses on hover or focus, a ✕, and placement that avoids the round buttons and
+   the chat panel. Copy is plain language and raw error codes go to the console
+   only. The `file://` hint shows only when the page really is a local file; a
+   static server's 404 reads "Search isn't working right now".
 6. **No version control** — the folder isn't a git repository.
 
 ## Not done yet (optional next steps)

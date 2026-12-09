@@ -53,6 +53,58 @@ const IS_MOBILE_W = () => window.matchMedia('(max-width:640px)').matches;
 function chatRightInset() { const r = chatRect(); return r && !IS_MOBILE_W() ? Math.round(window.innerWidth - r.left) : 0; }
 function chatBottomInset() { const r = chatRect(); return r && IS_MOBILE_W() ? Math.round(window.innerHeight - r.top) : 0; }
 
+/* ===================== toast =====================
+   One message at a time (a newer one replaces the old). Bottom-center on desktop,
+   between the left edge and the round buttons (or left of an open chat panel);
+   on phones a full-width strip above the round buttons, or above the chat sheet.
+   Auto-dismisses after `ms` (paused while hovered or focused) unless `persist`;
+   the ✕ always dismisses. #toastRegion is aria-live, so additions are announced.
+   Defined up here because the tile fallback (below) can call it early. */
+const TOAST_ICONS = {
+  error: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg>',
+  info:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.5h.01"/></svg>',
+};
+const TOAST_X = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+let toastEl = null, toastTimer = null;
+function placeToast() {
+  const reg = document.getElementById('toastRegion'); if (!reg) return;
+  const cb = chatBottomInset(), cr = chatRightInset();
+  reg.style.setProperty('--toast-bottom', cb ? (cb + 10) + 'px' : '');
+  reg.style.setProperty('--toast-left', cr ? '16px' : '');
+  reg.style.setProperty('--toast-right', cr ? (cr + 16) + 'px' : '');
+}
+function dismissToast(t = toastEl, instant = false) {
+  if (!t) return;
+  if (t === toastEl) { clearTimeout(toastTimer); toastEl = null; }
+  if (instant) { t.remove(); return; }
+  t.classList.remove('in'); t.classList.add('out');
+  setTimeout(() => t.remove(), 220);
+}
+function dismissToastById(id) { if (toastEl && toastEl.dataset.id === id) dismissToast(); }
+function toast(msg, { tone = 'error', id = '', persist = false, ms = 6000 } = {}) {
+  const reg = document.getElementById('toastRegion'); if (!reg) return;
+  dismissToast(toastEl, true);
+  placeToast();
+  const t = document.createElement('div');
+  t.className = `toast toast-${tone}`; if (id) t.dataset.id = id;
+  t.innerHTML = `<span class="toast-ic" aria-hidden="true">${TOAST_ICONS[tone] || TOAST_ICONS.info}</span><span class="toast-msg"></span><button type="button" class="toast-x" aria-label="Dismiss message">${TOAST_X}</button>`;
+  t.querySelector('.toast-msg').textContent = msg;
+  t.querySelector('.toast-x').addEventListener('click', () => dismissToast(t));
+  reg.appendChild(t);
+  void t.offsetWidth;          // commit the hidden start state so the entrance transitions
+  t.classList.add('in');
+  toastEl = t;
+  if (persist) return;
+  let left = ms, started = 0, holds = 0;
+  const arm = () => { started = Date.now(); clearTimeout(toastTimer); toastTimer = setTimeout(() => dismissToast(t), left); };
+  const hold = () => { if (holds++ === 0) { clearTimeout(toastTimer); left = Math.max(1500, left - (Date.now() - started)); } };
+  const release = () => { if (holds > 0 && --holds === 0 && toastEl === t) arm(); };
+  t.addEventListener('mouseenter', hold); t.addEventListener('mouseleave', release);
+  t.addEventListener('focusin', hold);    t.addEventListener('focusout', release);
+  arm();
+}
+window.addEventListener('resize', () => { if (toastEl) placeToast(); });
+
 const GLAB = { REGULAR_UNLEADED: 'Reg', MIDGRADE: 'Mid', PREMIUM: 'Prem', DIESEL: 'Dies' };
 const GFULL = { REGULAR_UNLEADED: 'Regular', MIDGRADE: 'Midgrade', PREMIUM: 'Premium', DIESEL: 'Diesel' };
 const GORD = ['REGULAR_UNLEADED', 'MIDGRADE', 'PREMIUM'];   // active grades (Diesel intentionally excluded)
@@ -333,12 +385,10 @@ async function mountTiles() {
     }
   });
 }
-function removeBadge() { const b = document.getElementById('mapBadge'); if (b) b.remove(); }
+function removeBadge() { dismissToastById('tiles'); }
 function showMapBadge() {
-  if (tilesLive || document.getElementById('mapBadge')) return;
-  const d = document.createElement('div'); d.id = 'mapBadge'; d.className = 'mapbadge';
-  d.textContent = 'Tile hosts blocked in this preview — showing vector fallback. Real Google-style streets render once deployed.';
-  document.body.appendChild(d);
+  if (tilesLive || (toastEl && toastEl.dataset.id === 'tiles')) return;
+  toast('Street map tiles couldn’t load, so a simplified map is shown. Prices still work.', { tone: 'info', id: 'tiles', persist: true });
 }
 mountTiles();
 setTimeout(() => { if (!tilesLive) showMapBadge(); }, 4200);
@@ -888,12 +938,9 @@ function setBusy(b) {
   document.getElementById('searchInput').disabled = b;
   document.getElementById('searchForm').classList.toggle('busy', b);
 }
-function flash(msg) {
-  const old = document.getElementById('searchToast'); if (old) old.remove();
-  const t = document.createElement('div'); t.id = 'searchToast'; t.className = 'mapbadge'; t.textContent = msg;
-  document.body.appendChild(t);
-  setTimeout(() => { if (t.parentNode) t.remove(); }, 3600);
-}
+// Status/error messages → toast (see top of file). 'info' for empty results,
+// 'error' (default) when something failed.
+function flash(msg, tone = 'error') { toast(msg, { tone }); }
 
 async function runSearch(query) {
   const q = (query || '').trim();
@@ -901,10 +948,10 @@ async function runSearch(query) {
   setBusy(true); setStamp('searching…');
   try {
     const place = await FuelServices.geocode(q);
-    if (!place) { flash(`No place found for “${q}”.`); updateFreshness(); return; }
+    if (!place) { flash(`No place found for “${q}”. Try a city, street or ZIP code.`, 'info'); updateFreshness(); return; }
     setStamp('finding stations…');
     const stations = await FuelServices.findStationsNear(place.lat, place.lng, radiusM);
-    if (!stations.length) flash(`No gas stations found near ${place.label}.`);
+    if (!stations.length) flash(`No gas stations found near ${place.label}. Try a larger radius.`, 'info');
     setActiveSet(stations, { lat: place.lat, lng: place.lng, label: place.label, fullLabel: place.full, isHome: false });
     document.getElementById('searchInput').value = ''; syncSearchClear();   // search done → empty the box
   } catch (err) {
@@ -913,9 +960,13 @@ async function runSearch(query) {
     // common cause here is opening index.html directly (file://), where browsers
     // block requests to outside services. Serving over http:// fixes it.
     const networkBlocked = err instanceof TypeError;
-    flash(networkBlocked
-      ? 'Can’t reach the search service. If you opened the file directly, run it from a local web server (see README — use the included start script).'
-      : `Search failed: ${err.message}`);
+    // Plain language for people; the technical reason stays in the console.
+    // The file:// hint only applies when the page was opened as a local file.
+    flash(networkBlocked && location.protocol === 'file:'
+      ? 'Can’t reach the search service from a file opened directly. Run it from a local web server (see README).'
+      : networkBlocked
+        ? 'Can’t reach the search service. Check your connection and try again.'
+        : 'Search isn’t working right now. Try again in a moment.');
     updateFreshness();
   } finally {
     setBusy(false);
@@ -950,7 +1001,7 @@ async function goToPlace(o) {
   setBusy(true); setStamp('finding stations…');
   try {
     const stations = await FuelServices.findStationsNear(o.lat, o.lng, radiusM);
-    if (!stations.length) flash(`No gas stations found near ${o.label}.`);
+    if (!stations.length) flash(`No gas stations found near ${o.label}. Try a larger radius.`, 'info');
     setActiveSet(stations, o);
   } catch (err) {
     console.error('[goToPlace]', err);
@@ -1008,7 +1059,7 @@ async function submitHome(q) {
     goToPlace(homeOrigin());
   } catch (err) {
     console.error('[setHome]', err);
-    flash('Couldn’t set home (search service error).');
+    flash('Couldn’t set home: the address search isn’t responding. Try again in a moment.');
   } finally { inp.disabled = false; }
 }
 
@@ -1069,12 +1120,14 @@ function setChatOpen(open) {
   document.body.classList.toggle('chat-open', open);   // CSS hides the locate button under the phone sheet
   if (open) { (chatEls.passForm.hidden ? chatEls.input : chatEls.pass).focus(); }
   scheduleEdgeUpdate();   // the panel changes the free map area
+  if (toastEl) placeToast();   // keep a visible toast clear of the panel
 }
 function setChatPeek(on) {
   if (chatEls.panel.classList.contains('peek') === on) return;
   chatEls.panel.classList.toggle('peek', on);
   chatEls.log.scrollTop = chatEls.log.scrollHeight;
   scheduleEdgeUpdate();
+  if (toastEl) placeToast();
 }
 function setChatBusy(b) {
   chatBusy = b;
@@ -1228,7 +1281,7 @@ chatEls.fab.addEventListener('click', () => setChatOpen(true));
 chatEls.close.addEventListener('click', () => setChatOpen(false));
 chatEls.form.addEventListener('submit', e => {
   e.preventDefault();
-  const t = chatEls.input.value; chatEls.input.value = '';
+  const t = chatEls.input.value; chatEls.input.value = ''; fitChatInput();
   if (IS_MOBILE_W()) chatEls.input.blur();   // drop the phone keyboard so the map shows
   sendChat(t);
 });
@@ -1245,6 +1298,21 @@ chatEls.log.addEventListener('click', e => {
 });
 chatEls.panel.querySelector('.chat-head').addEventListener('click', e => { if (!e.target.closest('.chat-close')) setChatPeek(false); });
 chatEls.input.addEventListener('focus', () => setChatPeek(false));
+// The question box is a textarea that grows with the text (wrapping instead of
+// scrolling sideways), up to ~5 lines, then scrolls inside itself.
+// Enter sends; Shift+Enter adds a line break (desktop keyboards).
+const CHAT_INPUT_MAX = 128;   // px
+function fitChatInput() {
+  const el = chatEls.input;
+  el.style.height = 'auto';
+  const h = el.scrollHeight + 2;   // + the 1px top/bottom border (border-box)
+  el.style.height = Math.min(h, CHAT_INPUT_MAX) + 'px';
+  el.style.overflowY = h > CHAT_INPUT_MAX ? 'auto' : 'hidden';
+}
+chatEls.input.addEventListener('input', fitChatInput);
+chatEls.input.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); chatEls.form.requestSubmit(); }
+});
 
 /* ===================== boot ===================== */
 function render() { renderMarkers(); updateEdgeIndicators(); updateFreshness(); }

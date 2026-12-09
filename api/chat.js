@@ -106,8 +106,13 @@ export default async function handler(req, res) {
   const ctx = { role: 'developer', content: 'MAP CONTEXT (what the user sees right now):\n' + JSON.stringify(body.map_context || {}).slice(0, 12000) };
   const input = [...history.slice(0, -1), ctx, history[history.length - 1]];
 
+  // Data tools call this site's own /api endpoints. Use the PUBLIC production domain
+  // (Vercel system env var) when available: a deployment-specific URL — e.g. what
+  // "Redeploy → Visit" opens — sits behind Vercel Deployment Protection, which answers
+  // these server-side calls with an HTML login page instead of JSON.
   const proto = req.headers['x-forwarded-proto'] || 'https';
-  const base = `${proto}://${req.headers.host}`;
+  const prodHost = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  const base = prodHost ? `https://${prodHost}` : `${proto}://${req.headers.host}`;
   const searches = {};   // search_id → { origin, radiusMi, raw stations } for show_search_results
   const actions = [];
   const usage = { input_tokens: 0, output_tokens: 0, rounds: 0, lookups: 0 };
@@ -126,7 +131,7 @@ export default async function handler(req, res) {
           max_output_tokens: 3000,
         }),
       });
-      const j = await r.json();
+      const j = await readJson(r, 'OpenAI');
       if (!r.ok) return res.status(502).json({ error: 'openai ' + r.status, message: (j.error && j.error.message) || null });
 
       usage.rounds++;
@@ -166,14 +171,14 @@ async function runTool(name, a, { base, searches, actions, usage }) {
     case 'find_place': {
       const r = await fetch(`${base}/api/geocode?q=${encodeURIComponent(a.query)}`);
       if (!r.ok) return { error: 'geocoding failed (' + r.status + ')' };
-      const p = await r.json();
+      const p = await readJson(r, base + '/api/geocode');
       return p ? { found: true, lat: p.lat, lng: p.lng, label: p.label, full: p.full } : { found: false };
     }
     case 'find_stations': {
       const radiusMi = Math.min(5, Math.max(0.5, Number(a.radius_miles) || 2.5));
       const r = await fetch(`${base}/api/stations?lat=${a.lat}&lng=${a.lng}&radius=${Math.round(radiusMi * MI_TO_M)}`);
       if (!r.ok) return { error: 'station search failed (' + r.status + ')' };
-      const raw = await r.json();
+      const raw = await readJson(r, base + '/api/stations');
       const id = 's' + (Object.keys(searches).length + 1);
       searches[id] = { origin: { lat: a.lat, lng: a.lng, label: a.label || 'Search area' }, radiusMi, raw };
       const now = Date.now();
@@ -204,6 +209,17 @@ async function runTool(name, a, { base, searches, actions, usage }) {
       return { ok: true };
     default:
       return { error: 'unknown tool ' + name };
+  }
+}
+
+// Parse a JSON response, or throw an error that says WHICH call returned something
+// else (e.g. an HTML login/error page) — the bare "Unexpected token '<'" doesn't.
+async function readJson(r, what) {
+  const text = await r.text();
+  try { return JSON.parse(text); }
+  catch (e) {
+    const html = /^\s*</.test(text);
+    throw new Error(`${what} returned ${html ? 'a web page' : 'non-JSON'} instead of data (HTTP ${r.status}${r.url ? ', ' + r.url.split('?')[0] : ''})`);
   }
 }
 

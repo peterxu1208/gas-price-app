@@ -247,7 +247,7 @@ The palette is warm paper neutrals plus one decisive green, with brand colors us
 The map is full-bleed, and every control floats over it on a 14px edge inset.
 
 **Desktop:**
-- The toolbar sits at the top-left: a 300px column with the search pill on top and the frosted card below. The card holds, in order: the title row with the "Updated" stamp, grade, brands and radius.
+- The **toolbar** sits at the top-left: a 300px column with the **search bar** (`.searchrow`) on top and the **filter card** (`.topcard`) below. The filter card holds, in order: the header (place name and "Updated" stamp, then a hairline), the grade control, the brand chips and the radius slider. Use these three names when referring to them.
 - The home pill and gear sit beside the toolbar.
 - The round chat button (bottom 80px) and locate button (bottom 16px) stack at the bottom-right, 16px in.
 - The chat opens as a 360px column in their place.
@@ -257,7 +257,15 @@ The map is full-bleed, and every control floats over it on a 14px edge inset.
 - The home group drops below it as a compact 28px pill.
 - The chat becomes a bottom sheet (8px inset, 46vh) that shrinks to a "peek" of the latest reply when the map moves.
 
-**Rhythm:** gaps step through 6 / 8 / 12 px inside controls. Floating groups keep 8px between siblings. Cards pad at 11–15px.
+**Rhythm:** a 4px-based system.
+- **Content inset:** filter-card content sits 14px in from every card edge on desktop (13px padding plus the 1px border) and 12px on phones (11px plus 1px).
+- **Groups:** 12px between control groups in the filter card (header, grade, brands, radius). The header's title sits 10px above its hairline.
+- **Inside a group:** 6px, e.g. between brand chips.
+- **Siblings:** 8px between floating siblings (search bar to filter card).
+- **Search bar:** the magnifier sits on the filter card's content edge (14px in, 12px on phones), so both share one left line. The icon-to-text gap is 8px.
+- **Radius row:** the "RADIUS" label and the value are centered on the slider track, not on the track plus its tick labels.
+
+**The Shared Edge Rule.** Everything in the toolbar starts on the same left content line. A new row or control must not invent its own inset.
 
 **Map framing:** the map treats the toolbar and an open chat as covered regions. Fitting results and centering cards account for them, and stations hidden behind the toolbar or off-screen surface as edge chips.
 

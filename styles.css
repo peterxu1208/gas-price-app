@@ -553,3 +553,27 @@ input[type=text]:focus-visible,input[type=password]:focus-visible,textarea:focus
 @media (prefers-reduced-motion:reduce){
   .toast,.toast.out{transform:none;transition:opacity .12s linear}
 }
+
+/* ===================== "search this area" pill =====================
+   Transient action over the map (app.js placeAreaPill sets top/left). Fully round to
+   read as a floating, temporary action rather than a toolbar control; otherwise the
+   standard lifted-control finish. Icon only in Fresh Green (no text on green). */
+.area-pill{position:absolute;z-index:1002;top:14px;left:50%;opacity:0;transform:translate(-50%,-6px);
+  display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 16px 0 13px;border-radius:18px;
+  background:rgba(255,255,255,.96);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  border:1px solid var(--line-crisp);box-shadow:var(--shadow-float);
+  font-family:'Poppins',sans-serif;font-size:var(--fs-sm);font-weight:600;color:var(--txt);white-space:nowrap;cursor:pointer;
+  transition:opacity .2s cubic-bezier(.16,1,.3,1),transform .2s cubic-bezier(.16,1,.3,1),border-color .14s}
+.area-pill[hidden]{display:none}
+.area-pill.in{opacity:1;transform:translate(-50%,0)}
+.area-pill:hover{border-color:var(--fresh)}
+.area-pill:active{transform:translate(-50%,0) scale(.97)}
+.area-pill:disabled{cursor:progress}
+.area-pill svg{width:16px;height:16px;flex:none;color:var(--fresh)}
+.area-pill.busy svg{animation:area-spin .8s linear infinite}
+@keyframes area-spin{to{transform:rotate(360deg)}}
+@media (max-width:640px){ .area-pill{height:40px;padding:0 18px 0 15px;border-radius:20px} }
+@media (prefers-reduced-motion:reduce){
+  .area-pill{transition:opacity .12s linear}
+  .area-pill.busy svg{animation:none}
+}

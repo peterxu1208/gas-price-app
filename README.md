@@ -36,6 +36,11 @@ No build step: `index.html` loads Leaflet (CDN), then `data.js`, `services.js`,
 
 - **Search bar** — type a place and press Enter; the map moves there and shows
   stations within the radius. ✕ clears the text only.
+- **Search this area** — drag or zoom the map somewhere new and a "Search this
+  area" pill appears; tap it to load stations around the middle of the screen
+  (same radius) without moving the map.
+- **Radius ring** — a faint dashed green circle shows the area each search covers;
+  it grows/shrinks live as you drag the radius slider.
 - **Grade** — Reg / Mid / Prem (default Premium).
 - **Brands** — All, Shell, Exxon/Mobil, BP/Amoco, Chevron/Texaco, Phillips 66,
   Other. Majors present in the area start checked; Other (independents) starts off.

@@ -16,6 +16,12 @@
 <!-- Toast messages (errors, empty results, tile fallback). Always in the DOM so
      screen readers announce what app.js toast() adds to it. -->
 <div class="toast-region" id="toastRegion" aria-live="polite"></div>
+<!-- "Search this area": appears after you pan/zoom the map away from the searched
+     place (app.js, "search this area" section). -->
+<button type="button" class="area-pill" id="areaPill" hidden>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v4.5h-4.5"/></svg>
+  <span id="areaPillLabel">Search this area</span>
+</button>
 <button class="locate-btn" id="locateBtn" title="Stations near me" aria-label="Find stations near my current location">
   <svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M12 2L4.5 20l7.5-4.2L19.5 20z"/></svg>
 </button>

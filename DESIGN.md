@@ -351,6 +351,20 @@ The one way the app reports errors and empty results (no place found, no station
 - **Accessibility:** it lives in an always-present `aria-live="polite"` region, so screen readers announce it.
 - **Copy:** says what happened and what to try next, in plain language. It never shows raw error codes; those go to the console.
 
+### Search This Area Pill
+A transient action that floats over the map after the user moves away from the searched place.
+- **Look:** fully round (18px radius, 36px tall; 40px on phones) so it reads as temporary, not as part of the toolbar. Frosted white with the Float shadow and hairline, a Fresh Green refresh icon, and 14px semibold ink text: "Search this area".
+- **Motion:** enters with a 6px drop and fade (0.2s ease-out). While searching, the icon spins and the label reads "Searching…". Reduced motion: fade only, no spin.
+- **Placement:** desktop sits on the top row, 14px down, never overlapping the home pill. Phones center it 10px below the toolbar.
+
+### Search Radius Ring
+The search area, drawn on the map. It is a quiet boundary, never a feature.
+- **Stroke:** 1.5px, Deep Fresh Green at 50% opacity, dashed 5/6. The dashes make it read as a notional line rather than a road or border. The green ties it to the radius slider.
+- **Fill:** a barely there 3.5% green.
+- **Layering:** it sits under all pins and is not interactive.
+- **Behavior:** it resizes live with the slider.
+- **Don't** make it solid, thicker, or a stronger wash. It must not compete with the price tags.
+
 ### Floating Pills (home, gear)
 Frosted white, 11px radius, Float shadow, 34px tall (28px on phones). The icon is tinted Fresh Green. Hovering turns the border green. Disabled pills go stone-colored with faint text.
 

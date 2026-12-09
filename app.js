@@ -397,8 +397,25 @@ setTimeout(() => { if (!tilesLive) showMapBadge(); }, 4200);
 const HOME_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>';
 const PIN_SVG  = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s7-6.3 7-11a7 7 0 1 0-14 0c0 4.7 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>';
 let originMarker = null;
+/* Search-radius ring ("blast radius"): drawn around the current origin for every
+   kind of search, so you can see the area the results come from. Deliberately
+   quiet: a thin dashed deep-green line + faint wash that sits under the pins and
+   never takes clicks. Follows the radius slider live while dragging. */
+const RADIUS_RING_STYLE = { color: '#0b7a41', weight: 1.5, opacity: .5, dashArray: '5 6', fillColor: '#0b7a41', fillOpacity: .035, interactive: false, className: 'search-radius' };
+let radiusRing = null;
+function renderRadiusRing(m = radiusM) {
+  if (!radiusRing) radiusRing = L.circle([origin.lat, origin.lng], { radius: m, ...RADIUS_RING_STYLE }).addTo(map);
+  else { radiusRing.setLatLng([origin.lat, origin.lng]); radiusRing.setRadius(m); }
+}
+
+// Centre marker. Shown only where the centre is a real place you chose: a saved
+// home (house pin), a typed search or "near me" (blue pin). Not for "Search this
+// area" (the centre is just wherever the screen's middle was) and not for the
+// built-in Waltham start before a home is saved (it isn't your home).
 function renderOrigin() {
-  if (originMarker) map.removeLayer(originMarker);
+  if (originMarker) { map.removeLayer(originMarker); originMarker = null; }
+  renderRadiusRing();
+  if (origin.isArea || (origin.isHome && !savedHome)) return;
   const html = origin.isHome
     ? `<div class="homepin"><div class="h">${HOME_SVG}</div><div class="lbl">HOME</div></div>`
     : `<div class="locpin"><div class="h">${PIN_SVG}</div></div>`;
@@ -604,7 +621,7 @@ function rectsOf(sels) {
   return rects;
 }
 // whole floating UI — chips never sit on it
-function chipOccluders() { return rectsOf(['.topstack', '.home-float']); }
+function chipOccluders() { return rectsOf(['.topstack', '.home-float', '#areaPill']); }
 const edgeLayer = document.getElementById('edgeIndicators');
 const edgeChips = new Map();   // station id -> { el, arrow, val, station } reusable chip
 
@@ -873,7 +890,7 @@ function syncRadiusUI() {
   radiusSlider.style.setProperty('--pct', ((mi - lo) / (hi - lo) * 100).toFixed(2) + '%');
 }
 syncRadiusUI();
-radiusSlider.addEventListener('input', syncRadiusUI);
+radiusSlider.addEventListener('input', () => { syncRadiusUI(); renderRadiusRing(parseFloat(radiusSlider.value) * MI_TO_M); });   // ring follows the thumb live
 radiusSlider.addEventListener('change', () => {
   radiusM = Math.round(parseFloat(radiusSlider.value) * MI_TO_M);
   goToPlace(origin);   // re-fetch the current place at the new radius (re-frames to fit)
@@ -918,6 +935,7 @@ function setActiveSet(stations, newOrigin, { frame = true } = {}) {
   DATA = stations;
   origin = newOrigin;
   renderBrandFilter(true);      // rebuild brand checkboxes for the new area (majors on, Other off)
+  showAreaPill(false);          // a new search area answers "search this area"
   setLocationUI();
   renderOrigin();
   render();                     // crossfade markers + recompute edge chips + freshness stamp
@@ -1028,6 +1046,79 @@ async function locateMe() {
   document.getElementById('searchInput').value = '';
   goToPlace({ lat: pos.lat, lng: pos.lng, label: rev ? rev.label : 'Current location', fullLabel: rev ? rev.full : 'Your current location', isHome: false });
 }
+
+/* ===================== "search this area" =====================
+   Like Google Maps: once YOU pan or zoom the map so its centre is well away from
+   the searched place, a pill offers to search where you're now looking. Programmatic
+   moves (framing results, chat, edge chips) never trigger it: a move only counts if
+   it ends within 1.5s of a pointer/wheel/key/drag on the map itself. The search uses
+   the current radius around the map centre and keeps the view where it is (no
+   re-framing; off-screen stations still get edge chips). The pill hides once any new
+   area is searched (setActiveSet) or the map comes back near the searched place. */
+let lastMapInput = 0, areaBusy = false;
+['pointerdown', 'wheel', 'touchstart', 'keydown'].forEach(t =>
+  map.getContainer().addEventListener(t, () => { lastMapInput = Date.now(); }, { passive: true }));
+map.on('dragstart', () => { lastMapInput = Date.now(); });
+function areaMovedFar() {
+  const c = map.getCenter();
+  return distMi(origin.lat, origin.lng, c.lat, c.lng) > Math.max(0.4 * radiusM / MI_TO_M, 0.3);
+}
+// Desktop: top row, centred on the screen but never over the home pill/gear.
+// Phones: centred just below the toolbar + home row.
+function placeAreaPill() {
+  const pill = document.getElementById('areaPill'); if (!pill || pill.hidden) return;
+  const stack = document.querySelector('.topstack').getBoundingClientRect();
+  const home = document.querySelector('.home-float').getBoundingClientRect();
+  if (IS_MOBILE_W()) {
+    pill.style.top = Math.round(Math.max(stack.bottom, home.bottom) + 10) + 'px';
+    pill.style.left = '50%';
+  } else {
+    const w = pill.offsetWidth;
+    pill.style.top = '14px';
+    pill.style.left = Math.round(Math.max(window.innerWidth / 2, home.right + 16 + w / 2)) + 'px';
+  }
+}
+function showAreaPill(on) {
+  const pill = document.getElementById('areaPill'); if (!pill) return;
+  if (on === !pill.hidden) { if (on) placeAreaPill(); return; }
+  if (on) { pill.hidden = false; placeAreaPill(); void pill.offsetWidth; pill.classList.add('in'); }
+  else { pill.classList.remove('in'); pill.hidden = true; }
+  scheduleEdgeUpdate();   // the pill covers a strip of map
+}
+map.on('moveend', () => {
+  if (areaBusy) return;
+  if (Date.now() - lastMapInput < 1500) showAreaPill(areaMovedFar());
+  else if (!areaMovedFar()) showAreaPill(false);
+});
+window.addEventListener('resize', placeAreaPill);
+document.getElementById('areaPill').addEventListener('click', async () => {
+  if (areaBusy) return;
+  const pill = document.getElementById('areaPill'), label = document.getElementById('areaPillLabel');
+  const c = map.getCenter();
+  areaBusy = true; pill.disabled = true; pill.classList.add('busy'); pill.setAttribute('aria-busy', 'true');
+  label.textContent = 'Searching…';
+  setStamp('finding stations…');
+  try {
+    const [stations, rev] = await Promise.all([
+      FuelServices.findStationsNear(c.lat, c.lng, radiusM),
+      FuelServices.reverseGeocode(c.lat, c.lng),
+    ]);
+    if (!stations.length) flash(`No gas stations within ${radiusLabel(radiusM / MI_TO_M)} of this spot. Try a larger radius.`, 'info');
+    document.getElementById('searchInput').value = ''; syncSearchClear();
+    // Google answers open water / empty land with a Plus Code ("87GHJ3H9+H4"); that's
+    // not a name anyone recognises, so fall back to a plain label.
+    const PLUS_CODE = /^[2-9CFGHJMPQRVWX]{4,8}\+[2-9CFGHJMPQRVWX]{0,3}\b/i;
+    const named = rev && rev.label && !PLUS_CODE.test(rev.label);
+    setActiveSet(stations, { lat: c.lat, lng: c.lng, label: named ? rev.label : 'This map area', fullLabel: named ? (rev.full || rev.label) : 'Area around the centre of the map', isHome: false, isArea: true }, { frame: false });
+  } catch (err) {
+    console.error('[search this area]', err);
+    flash('Couldn’t load stations here. Check your connection and try again.');
+    updateFreshness();
+  } finally {
+    areaBusy = false; pill.disabled = false; pill.classList.remove('busy'); pill.removeAttribute('aria-busy');
+    label.textContent = 'Search this area';
+  }
+});
 
 // Set / change the saved home address — a screen-level modal (opened by the gear).
 function syncHomeInputClear() {

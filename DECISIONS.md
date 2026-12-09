@@ -169,6 +169,26 @@ Device geolocation → reverse-geocoded label → stations around you. Needs HTT
 (Vercel provides it) and a one-time permission. Denied → explanatory toast; the
 current view stays.
 
+### "Search this area" pill
+Appears after **you** pan or zoom so the map centre is more than 40% of the radius
+(minimum 0.3 mi) from the searched place. Clicking it searches the current radius
+around the map centre, names the area by reverse-geocoding, and **keeps the view
+where it is**: no re-framing, and stations off-screen get edge chips. Only moves
+that end within 1.5s of a pointer, wheel, key or drag on the map itself count, so
+programmatic moves never trigger it: result framing, chat actions, edge chips.
+It hides when any new area is searched or the map returns near the searched place.
+Placement: desktop, top row, centred but pushed right of the home pill and gear;
+phones, centred under the toolbar and home row. It is an edge-chip occluder.
+Code: app.js "search this area" section, styles.css `.area-pill`.
+
+### Search-radius ring and centre marker
+- **Radius ring:** a dashed ring is drawn around the current search centre for every kind of search: home start, typed search, near me, "Search this area", chat, and radius changes. It follows the radius slider live while you drag.
+- **Ring style:** `RADIUS_RING_STYLE` in app.js sets a 1.5px dashed deep green (#0b7a41) line at 50% opacity, with a 3.5% fill.
+- **Why that style:** solid gray read as a road or boundary, and a stronger green wash competed with the CHEAPEST tag. The ring never takes clicks.
+- **Centre marker:** it appears only where the centre is a real place you chose: a saved home (house pin), or a typed search or "near me" (blue pin).
+- **No centre marker:** for "Search this area", where the centre is just the middle of the screen, and for the built-in Waltham start before a home is saved, which previously claimed "HOME".
+- **Plus-code names:** when reverse geocoding returns a Google Plus Code (open water or empty land), "Search this area" titles the view "This map area".
+
 ### Map pins
 - Each pin is a price tag: brand label (uppercase) + price for the selected grade,
   or a dashed **N/A** tag when that station has no price for it. Tag border, stem and
